@@ -16,6 +16,19 @@ No build step, no server, no account — one static site that keeps your records
 | **Timetable** | Your week, Monday to Friday |
 | **Data & settings** | Your name and attendance target, JSON backup export/import, reset |
 
+## Screenshots
+
+![Scholar overview, dark theme](docs/screenshot-dark.png)
+
+<details>
+<summary>Light theme and the command palette</summary>
+
+![Scholar overview, light theme](docs/screenshot-light.png)
+
+![Command palette](docs/screenshot-command-palette.png)
+
+</details>
+
 ## Interface
 
 Dark-first, with a full light theme that follows your system setting (the sun/moon button overrides it). Hierarchy comes from layered surface lightness and hairline borders rather than heavy shadows; the accent gradient is reserved for interactive and selected states, and colour otherwise only carries status.
