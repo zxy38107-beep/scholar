@@ -16,6 +16,14 @@ No build step, no server, no account — one static site that keeps your records
 | **Timetable** | Your week, Monday to Friday |
 | **Data & settings** | Your name and attendance target, JSON backup export/import, reset |
 
+## Interface
+
+Dark-first, with a full light theme that follows your system setting (the sun/moon button overrides it). Hierarchy comes from layered surface lightness and hairline borders rather than heavy shadows; the accent gradient is reserved for interactive and selected states, and colour otherwise only carries status.
+
+- **Quick actions** — `Ctrl K` / `⌘K` (or `/`) opens a command palette: jump to any section, add any record, switch theme, export a backup.
+- **Hover the trend chart** for a readout of each exam — subject, paper, date, percentage.
+- Numbers count up on load, cards enter in a short stagger, and all of it is dropped when the system asks for reduced motion.
+
 Grades: A+ 90 and above, A 80, B 70, C 60, D 50, below that F. Averages are weighted by total marks, so a 100-mark paper counts twice a 50-mark one.
 
 ## Where the data lives
@@ -48,7 +56,7 @@ assets/js/charts.js     hand-built SVG charts (no chart library)
 assets/js/app.js        routing, views, forms
 ```
 
-Vanilla HTML, CSS and JavaScript — no framework, no bundler. Fonts come from Google Fonts; everything else is local.
+Vanilla HTML, CSS and JavaScript — no framework, no bundler, no chart library. Fonts (Inter, Inter Tight, JetBrains Mono) come from Google Fonts; everything else is local.
 
 ## Licence
 

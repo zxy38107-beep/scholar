@@ -63,7 +63,7 @@
 
   function toast(message, kind) {
     var root = document.getElementById("toast-root");
-    var node = h("div", { class: "toast" }, [
+    var node = h("div", { class: "toast" + (kind === "bad" ? " bad" : "") }, [
       icon(kind === "bad" ? ICON.x : ICON.check, 15),
       h("span", { text: message })
     ]);
@@ -126,7 +126,8 @@
 
   document.addEventListener("keydown", function (ev) {
     if (ev.key === "Escape") {
-      if (!modal.root.hidden) closeModal();
+      if (palette.root && !palette.root.hidden) closePalette();
+      else if (!modal.root.hidden) closeModal();
       else if (document.getElementById("app").classList.contains("nav-open")) setNav(false);
     }
   });
@@ -376,11 +377,36 @@
     ]);
   }
 
+  /* Numbers settle into place on first paint; anything that isn't a
+     plain number (a date, "Today", "On track") is written straight out. */
+  function countUp(value) {
+    var span = h("span", { text: value });
+    var m = /^(-?\d+(?:\.\d+)?)(%|d)?$/.exec(String(value));
+    if (!m) return span;
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return span;
+    var target = parseFloat(m[1]);
+    var suffix = m[2] || "";
+    var places = (m[1].split(".")[1] || "").length;
+    if (!isFinite(target) || Math.abs(target) > 1e6) return span;
+    span.textContent = (0).toFixed(places) + suffix;
+    var started = null, dur = 620;
+    function step(now) {
+      if (started === null) started = now;
+      var t = Math.min(1, (now - started) / dur);
+      var eased = 1 - Math.pow(1 - t, 3);
+      span.textContent = (target * eased).toFixed(places) + suffix;
+      if (t < 1) requestAnimationFrame(step);
+      else span.textContent = target.toFixed(places) + suffix;
+    }
+    requestAnimationFrame(step);
+    return span;
+  }
+
   function kpi(opts) {
     return h("article", { class: "card kpi " + (opts.accent ? "kpi-accent" : "") }, [
       h("div", { class: "label" }, [icon(opts.icon, 14), h("span", { text: opts.label })]),
       h("div", { class: "value" }, [
-        h("span", { text: opts.value }),
+        countUp(opts.value),
         opts.valueSmall ? h("small", { text: " " + opts.valueSmall }) : null
       ]),
       h("div", { class: "meta" }, [
@@ -469,7 +495,7 @@
       ])
     ]));
 
-    frag.appendChild(h("div", { class: "grid grid-kpi" }, [
+    frag.appendChild(h("div", { class: "grid grid-kpi stagger" }, [
       kpi({
         label: "Overall average", icon: ICON.chart, accent: true,
         value: S.fmtPct(ov.pct),
@@ -580,7 +606,7 @@
     var rows = examFilter.subject === "all" ? all : all.filter(function (e) { return e.subjectId === examFilter.subject; });
 
     var ov = S.overall();
-    frag.appendChild(h("div", { class: "grid grid-kpi" }, [
+    frag.appendChild(h("div", { class: "grid grid-kpi stagger" }, [
       kpi({ label: "Results recorded", icon: ICON.book, value: String(all.length), meta: subjects.length + (subjects.length === 1 ? " subject" : " subjects") }),
       kpi({ label: "Weighted average", icon: ICON.chart, accent: true, value: S.fmtPct(ov.pct), meta: ov.total ? S.round(ov.score, 2) + " / " + S.round(ov.total, 2) + " marks" : "—" }),
       kpi({ label: "Best result", icon: ICON.flame, value: bestOf(all, true), meta: labelOf(all, true) }),
@@ -668,7 +694,7 @@
     var bySub = S.bySubjectAttendance();
     var target = S.state().profile.attendanceTarget;
 
-    frag.appendChild(h("div", { class: "grid grid-kpi" }, [
+    frag.appendChild(h("div", { class: "grid grid-kpi stagger" }, [
       kpi({ label: "Attendance", icon: ICON.cal, accent: true, value: S.fmtPct(stats.pct, 1), meta: stats.held + " classes recorded" }),
       kpi({ label: "Present", icon: ICON.check, value: String(stats.present), meta: stats.late + " marked late" }),
       kpi({ label: "Absent", icon: ICON.x, value: String(stats.absent), meta: stats.held ? S.fmtPct(S.pct(stats.absent, stats.held), 1) + " of classes" : "—" }),
@@ -772,7 +798,7 @@
       return true;
     });
 
-    frag.appendChild(h("div", { class: "grid grid-kpi" }, [
+    frag.appendChild(h("div", { class: "grid grid-kpi stagger" }, [
       kpi({ label: "Open", icon: ICON.check, accent: true, value: String(stats.open), valueSmall: stats.total ? "/ " + stats.total : "", meta: stats.done + " finished" }),
       kpi({ label: "Overdue", icon: ICON.flame, value: String(stats.overdue), meta: stats.overdue ? "needs attention first" : "nothing past its date" }),
       kpi({ label: "Due within 3 days", icon: ICON.clock, value: String(stats.dueSoon), meta: "including today" }),
@@ -1035,6 +1061,131 @@
     ev.target.value = "";
   }
 
+  /* ---------- command palette ---------- */
+
+  var palette = {
+    root: document.getElementById("cmdk-root"),
+    input: document.getElementById("cmdk-input"),
+    list: document.getElementById("cmdk-list"),
+    items: [],
+    index: 0,
+    lastFocus: null
+  };
+
+  function commands() {
+    var go = function (route) { return function () { global.location.hash = "#" + route; }; };
+    var list = [
+      { label: "Overview", hint: "Go to", keys: "home dashboard summary", icon: ICON.chart, run: go("overview") },
+      { label: "Exams", hint: "Go to", keys: "results marks grades scores", icon: ICON.book, run: go("exams") },
+      { label: "Attendance", hint: "Go to", keys: "present absent classes", icon: ICON.cal, run: go("attendance") },
+      { label: "Assignments", hint: "Go to", keys: "homework deadlines tasks due", icon: ICON.check, run: go("assignments") },
+      { label: "Timetable", hint: "Go to", keys: "schedule week classes", icon: ICON.clock, run: go("timetable") },
+      { label: "Data & settings", hint: "Go to", keys: "backup export import reset profile", icon: ICON.target, run: go("data") },
+      { label: "Add exam result", hint: "Create", keys: "new score marks test", icon: ICON.plus, run: function () { examForm(null); } },
+      { label: "Mark attendance", hint: "Create", keys: "new present absent late", icon: ICON.plus, run: function () { attendanceForm(null); } },
+      { label: "Add assignment", hint: "Create", keys: "new homework deadline task", icon: ICON.plus, run: function () { assignmentForm(null); } },
+      { label: "Add class to timetable", hint: "Create", keys: "new schedule slot", icon: ICON.plus, run: function () { classForm(null, null); } },
+      { label: "Switch theme", hint: "Action", keys: "dark light mode appearance", icon: ICON.flame, run: toggleTheme },
+      { label: "Export backup", hint: "Action", keys: "download json save data", icon: ICON.down, run: onExport }
+    ];
+    return list;
+  }
+
+  function openPalette() {
+    palette.lastFocus = document.activeElement;
+    palette.root.hidden = false;
+    palette.input.value = "";
+    document.body.style.overflow = "hidden";
+    fillPalette("");
+    palette.input.focus();
+  }
+
+  function closePalette() {
+    palette.root.hidden = true;
+    if (!modal.root.hidden) return;
+    document.body.style.overflow = "";
+    if (palette.lastFocus && palette.lastFocus.focus) palette.lastFocus.focus();
+  }
+
+  function fillPalette(query) {
+    var q = String(query || "").trim().toLowerCase();
+    var all = commands();
+    var matches = !q ? all : all.filter(function (c) {
+      return (c.label + " " + c.hint + " " + c.keys).toLowerCase().indexOf(q) !== -1;
+    });
+    palette.items = matches;
+    palette.index = 0;
+    palette.list.textContent = "";
+
+    if (!matches.length) {
+      palette.list.appendChild(h("p", { class: "cmdk-empty", text: 'Nothing matches "' + query + '"' }));
+      return;
+    }
+    matches.forEach(function (c, i) {
+      var row = h("button", {
+        type: "button", class: "cmdk-item", role: "option",
+        "aria-selected": i === 0 ? "true" : "false",
+        onmousemove: function () { select(i); },
+        onclick: function () { runCommand(i); }
+      }, [icon(c.icon, 15), h("span", { text: c.label }), h("small", { text: c.hint })]);
+      palette.list.appendChild(row);
+    });
+  }
+
+  function select(i) {
+    var rows = palette.list.querySelectorAll(".cmdk-item");
+    if (!rows.length) return;
+    palette.index = Math.max(0, Math.min(rows.length - 1, i));
+    Array.prototype.forEach.call(rows, function (r, n) {
+      r.setAttribute("aria-selected", n === palette.index ? "true" : "false");
+    });
+    rows[palette.index].scrollIntoView({ block: "nearest" });
+  }
+
+  function runCommand(i) {
+    var cmd = palette.items[i];
+    if (!cmd) return;
+    closePalette();
+    setTimeout(cmd.run, 40);
+  }
+
+  function toggleTheme() {
+    S.setTheme(S.resolvedTheme() === "dark" ? "light" : "dark");
+    render();
+  }
+
+  function wirePalette() {
+    if (!palette.root) return;
+    palette.root.addEventListener("click", function (ev) {
+      if (ev.target.closest("[data-cmdk-close]")) closePalette();
+    });
+    palette.input.addEventListener("input", function () { fillPalette(palette.input.value); });
+    palette.input.addEventListener("keydown", function (ev) {
+      if (ev.key === "ArrowDown") { ev.preventDefault(); select(palette.index + 1); }
+      else if (ev.key === "ArrowUp") { ev.preventDefault(); select(palette.index - 1); }
+      else if (ev.key === "Enter") { ev.preventDefault(); runCommand(palette.index); }
+    });
+    var hint = document.getElementById("cmd-hint");
+    if (hint) hint.addEventListener("click", openPalette);
+    var mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+    var key = document.getElementById("cmd-key");
+    if (key) key.textContent = mac ? "\u2318 K" : "Ctrl K";
+
+    document.addEventListener("keydown", function (ev) {
+      var k = (ev.key || "").toLowerCase();
+      if ((ev.metaKey || ev.ctrlKey) && k === "k") {
+        ev.preventDefault();
+        if (palette.root.hidden) openPalette(); else closePalette();
+        return;
+      }
+      if (palette.root.hidden && modal.root.hidden && k === "/" &&
+          !/^(input|textarea|select)$/i.test((ev.target.tagName || ""))) {
+        ev.preventDefault();
+        openPalette();
+      }
+    });
+  }
+
   /* ---------- routing & chrome ---------- */
 
   var ROUTES = {
@@ -1106,12 +1257,11 @@
     if (!width) return;
     var points = S.trend();
     if (points.length < 2) return;
-    slot.textContent = "";
-    slot.appendChild(C.trendChart(points, {
+    C.renderTrend(slot, points, {
       width: width,
       height: window.innerWidth < 560 ? 210 : 250,
       average: S.overall().pct
-    }));
+    });
   }
 
   /* ---------- wiring ---------- */
@@ -1120,11 +1270,9 @@
     S.applyTheme(S.getTheme());
     S.load();
 
-    document.getElementById("theme-btn").addEventListener("click", function () {
-      var next = S.resolvedTheme() === "dark" ? "light" : "dark";
-      S.setTheme(next);
-      render(); // charts read CSS variables, so redraw them
-    });
+    // charts read CSS variables, so a theme change redraws the view
+    document.getElementById("theme-btn").addEventListener("click", toggleTheme);
+    wirePalette();
 
     document.getElementById("menu-btn").addEventListener("click", function () {
       setNav(!document.getElementById("app").classList.contains("nav-open"));
